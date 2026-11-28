@@ -1,7 +1,6 @@
-
 [project]
-name = "reconkit"
-version = "0.1.0"
+name = "ledger-recon-kit"
+version = "0.1.1"
 description = "Explainable reconciliation of ledger and bank statement transactions"
 readme = "README.md"
 license-files = ["LICENSE"]
@@ -47,3 +46,7 @@ dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.6",
 ]
+
+[tool.uv.build-backend]
+module-name = "reconkit"
+module-root = "src"
