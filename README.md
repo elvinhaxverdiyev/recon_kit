@@ -114,11 +114,21 @@ pip install ledger-recon-kit
 
 ### Install using uv
 
+**Install as a standalone CLI tool**
+
 ```bash
-uv add ledger-recon-kit
+uv tool install ledger-recon-kit
+```
+
+**Install inside an existing virtual environment**
+
+```bash
+uv pip install ledger-recon-kit
 ```
 
 ### Verify installation
+
+If you installed ReconKit into a Python environment:
 
 ```bash
 python -c "import reconkit; print('ReconKit installed successfully')"
@@ -128,6 +138,12 @@ Check the command-line interface:
 
 ```bash
 python -m reconkit --help
+```
+
+If you installed it using `uv tool install`, check the standalone command:
+
+```bash
+reconkit --help
 ```
 
 **Package name:** `ledger-recon-kit`
@@ -153,7 +169,7 @@ Both files must contain the following required columns:
 | `reference` | No | Transaction reference |
 | `description` | No | Transaction description |
 
-*If the currency column is missing, provide a default currency using `--currency`.
+*If the currency column is missing, provide a default currency using `--currency`.*
 
 ### Example: ledger.csv
 
@@ -556,11 +572,21 @@ pip install ledger-recon-kit
 
 ### uv ilə quraşdırma
 
+**Ayrıca CLI aləti kimi quraşdırma**
+
 ```bash
-uv add ledger-recon-kit
+uv tool install ledger-recon-kit
+```
+
+**Mövcud virtual mühitə quraşdırma**
+
+```bash
+uv pip install ledger-recon-kit
 ```
 
 ### Quraşdırmanı yoxlamaq
+
+ReconKit Python mühitinə quraşdırılıbsa:
 
 ```bash
 python -c "import reconkit; print('ReconKit uğurla quraşdırıldı')"
@@ -570,6 +596,12 @@ CLI kömək bölməsini açmaq:
 
 ```bash
 python -m reconkit --help
+```
+
+Əgər `uv tool install` ilə quraşdırılıbsa, ayrıca komandanı yoxlayın:
+
+```bash
+reconkit --help
 ```
 
 **PyPI paketinin adı:** `ledger-recon-kit`
@@ -595,7 +627,7 @@ Hər iki faylda aşağıdakı məcburi sütunlar olmalıdır:
 | `reference` | Xeyr | Əməliyyat istinad nömrəsi |
 | `description` | Xeyr | Əməliyyat təsviri |
 
-*Valyuta sütunu yoxdursa, `--currency` vasitəsilə standart valyuta göstərilməlidir.
+*Valyuta sütunu yoxdursa, `--currency` vasitəsilə standart valyuta göstərilməlidir.*
 
 ### Ledger nümunəsi
 
