@@ -1,20 +1,38 @@
+
 [project]
 name = "reconkit"
 version = "0.1.0"
-description = "Ledger və bank çıxarışının izah edilə bilən uyğunlaşdırılması (reconciliation)"
+description = "Explainable reconciliation of ledger and bank statement transactions"
 readme = "README.md"
+license-files = ["LICENSE"]
 authors = [
     { name = "Elvin Haxverdiyev", email = "elvinhaxverdiyev777@gmail.com" }
 ]
 requires-python = ">=3.15"
 license = "MIT"
-keywords = ["reconciliation", "banking", "accounting", "finance", "decimal"]
+keywords = [
+    "reconciliation",
+    "banking",
+    "accounting",
+    "finance",
+    "decimal",
+    "csv",
+]
 classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Financial and Insurance Industry",
+    "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Office/Business :: Financial :: Accounting",
     "Typing :: Typed",
 ]
 dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/elvinhaxverdiyev/recon_kit"
+Repository = "https://github.com/elvinhaxverdiyev/recon_kit"
+Issues = "https://github.com/elvinhaxverdiyev/recon_kit/issues"
 
 [project.scripts]
 reconkit = "reconkit.cli:main"

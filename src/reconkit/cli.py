@@ -1,3 +1,4 @@
+
 import argparse
 import sys
 from collections.abc import Sequence
@@ -14,36 +15,113 @@ def _decimal(text: str) -> Decimal:
     try:
         value = Decimal(text)
     except InvalidOperation:
-        raise argparse.ArgumentTypeError(f"ədəd deyil: {text!r}") from None
+        raise argparse.ArgumentTypeError(
+            f"ədəd deyil: {text!r}"
+        ) from None
+
     if not value.is_finite() or value < 0:
-        raise argparse.ArgumentTypeError("mənfi olmayan sonlu ədəd olmalıdır")
+        raise argparse.ArgumentTypeError(
+            "mənfi olmayan sonlu ədəd olmalıdır"
+        )
+
+    return value
+
+
+def _non_negative_days(text: str) -> int:
+    try:
+        value = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"tam ədəd olmalıdır: {text!r}"
+        ) from None
+
+    if value < 0:
+        raise argparse.ArgumentTypeError(
+            "gün sayı mənfi ola bilməz"
+        )
+
     return value
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="reconkit", description="Ledger və bank çıxarışının uyğunlaşdırılması"
+        prog="reconkit",
+        description="Ledger və bank çıxarışının uyğunlaşdırılması",
     )
-    sub = parser.add_subparsers(dest="command", required=True)
 
-    run = sub.add_parser("run", help="iki CSV faylını uyğunlaşdır")
-    run.add_argument("ledger", type=Path, help="ledger CSV faylı")
-    run.add_argument("statement", type=Path, help="bank çıxarışı CSV faylı")
-    run.add_argument("--tolerance", type=_decimal, default=Decimal(0),
-                     help="məbləğ tolerantlığı, məsələn 0.05 (default: yoxdur)")
-    run.add_argument("--days", type=int, default=2,
-                     help="tarix pəncərəsi, gün (default: 2)")
-    run.add_argument("--invert-statement", action="store_true",
-                     help="çıxarışın istiqamətini çevir (nostro/vostro üçün)")
-    run.add_argument("--delimiter", default=",", help="CSV ayırıcısı (default: ,)")
-    run.add_argument("--decimal-separator", default=".",
-                     help="onluq işarə (default: .)")
-    run.add_argument("--date-format", default="%Y-%m-%d",
-                     help="tarix formatı (default: %%Y-%%m-%%d)")
-    run.add_argument("--currency", default=None,
-                     help="CSV-də valyuta sütunu yoxdursa, istifadə olunacaq valyuta")
-    run.add_argument("--out", type=Path, default=Path("."),
-                     help="hesabatların yazılacağı qovluq (default: cari)")
+    sub = parser.add_subparsers(
+        dest="command",
+        required=True,
+    )
+
+    run = sub.add_parser(
+        "run",
+        help="iki CSV faylını uyğunlaşdır",
+    )
+
+    run.add_argument(
+        "ledger",
+        type=Path,
+        help="ledger CSV faylı",
+    )
+
+    run.add_argument(
+        "statement",
+        type=Path,
+        help="bank çıxarışı CSV faylı",
+    )
+
+    run.add_argument(
+        "--tolerance",
+        type=_decimal,
+        default=Decimal(0),
+        help="məbləğ tolerantlığı, məsələn 0.05 (default: yoxdur)",
+    )
+
+    run.add_argument(
+        "--days",
+        type=_non_negative_days,
+        default=2,
+        help="tarix pəncərəsi, gün (default: 2)",
+    )
+
+    run.add_argument(
+        "--invert-statement",
+        action="store_true",
+        help="çıxarışın istiqamətini çevir (nostro/vostro üçün)",
+    )
+
+    run.add_argument(
+        "--delimiter",
+        default=",",
+        help="CSV ayırıcısı (default: ,)",
+    )
+
+    run.add_argument(
+        "--decimal-separator",
+        default=".",
+        help="onluq işarə (default: .)",
+    )
+
+    run.add_argument(
+        "--date-format",
+        default="%Y-%m-%d",
+        help="tarix formatı (default: %%Y-%%m-%%d)",
+    )
+
+    run.add_argument(
+        "--currency",
+        default=None,
+        help="CSV-də valyuta sütunu yoxdursa, istifadə olunacaq valyuta",
+    )
+
+    run.add_argument(
+        "--out",
+        type=Path,
+        default=Path("."),
+        help="hesabatların yazılacağı qovluq (default: cari)",
+    )
+
     return parser
 
 
@@ -58,8 +136,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     }
 
     try:
-        ledger = load_csv(args.ledger, id_prefix="L-", **options)
-        statement = load_csv(args.statement, id_prefix="S-", **options)
+        ledger = load_csv(
+            args.ledger,
+            id_prefix="L-",
+            **options,
+        )
+
+        statement = load_csv(
+            args.statement,
+            id_prefix="S-",
+            **options,
+        )
+
     except (CsvFormatError, OSError) as exc:
         print(f"Xəta: {exc}", file=sys.stderr)
         return 2
@@ -67,25 +155,53 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.invert_statement:
         statement = invert_directions(statement)
 
-    rules = [ExactReference(), AmountAndDate(day_window=args.days)]
+    rules = [
+        ExactReference(),
+        AmountAndDate(day_window=args.days),
+    ]
+
     if args.tolerance > 0:
-        rules.append(AmountTolerance(args.tolerance, day_window=args.days))
+        rules.append(
+            AmountTolerance(
+                args.tolerance,
+                day_window=args.days,
+            )
+        )
 
-    result = Reconciler(rules).run(ledger, statement)
+    result = Reconciler(rules).run(
+        ledger,
+        statement,
+    )
 
-    args.out.mkdir(parents=True, exist_ok=True)
+    args.out.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
+
     result.to_json(args.out / "result.json")
-    result.matches_to_csv(args.out / "matches.csv", delimiter=args.delimiter)
-    result.breaks_to_csv(args.out / "breaks.csv", delimiter=args.delimiter)
+
+    result.matches_to_csv(
+        args.out / "matches.csv",
+        delimiter=args.delimiter,
+    )
+
+    result.breaks_to_csv(
+        args.out / "breaks.csv",
+        delimiter=args.delimiter,
+    )
 
     summary = result.summary
+
     print(f"Uyğunlaşdı:        {summary['matched']}")
     print(f"Ledger-də qalan:   {summary['unmatched_left']}")
     print(f"Çıxarışda qalan:   {summary['unmatched_right']}")
     print(f"Hesabatlar: {args.out}")
 
-    # 0 = hamısı uyğun, 1 = break var (skriptlərdə və CI-da istifadə üçün)
-    has_breaks = summary["unmatched_left"] or summary["unmatched_right"]
+    has_breaks = (
+        summary["unmatched_left"]
+        or summary["unmatched_right"]
+    )
+
     return 1 if has_breaks else 0
 
 

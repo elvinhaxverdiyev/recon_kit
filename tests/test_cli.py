@@ -73,3 +73,58 @@ def test_invert_statement_flag(tmp_path):
 
     assert without == 1
     assert with_flag == 0
+
+
+import pytest
+
+from reconkit.cli import build_parser
+
+
+@pytest.mark.parametrize(
+    "days",
+    ["-1", "-10", "-100"],
+)
+def test_cli_rejects_negative_days(days):
+    parser = build_parser()
+
+    with pytest.raises(SystemExit) as exc:
+        parser.parse_args([
+            "run",
+            "ledger.csv",
+            "statement.csv",
+            "--days",
+            days,
+        ])
+
+    assert exc.value.code == 2
+
+
+@pytest.mark.parametrize(
+    "days",
+    ["abc", "1.5"],
+)
+def test_cli_rejects_invalid_days(days):
+    parser = build_parser()
+
+    with pytest.raises(SystemExit) as exc:
+        parser.parse_args([
+            "run",
+            "ledger.csv",
+            "statement.csv",
+            "--days",
+            days,
+        ])
+
+    assert exc.value.code == 2
+
+
+def test_cli_accepts_zero_days():
+    args = build_parser().parse_args([
+        "run",
+        "ledger.csv",
+        "statement.csv",
+        "--days",
+        "0",
+    ])
+
+    assert args.days == 0
