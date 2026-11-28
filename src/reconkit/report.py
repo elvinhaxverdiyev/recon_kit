@@ -1,3 +1,4 @@
+
 import csv
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
@@ -5,12 +6,23 @@ from pathlib import Path
 from .models import Transaction
 from .rules import Match
 
-# Excel bu simvollarla başlayan xanaları formula kimi icra edə bilər
-_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+# Excel və digər cədvəl proqramlarında formula kimi işləyə bilən
+# simvollar.
+_FORMULA_PREFIXES = ("=", "+", "-", "@")
 
-# yalnız sərbəst mətn sahələri təmizlənir (məbləğ fərqi "-0.05" toxunulmaz qalır)
+# Yalnız sərbəst mətn sahələri təmizlənir.
+# Məbləğ fərqi "-0.05" kimi rəqəmsal sahələr dəyişdirilmir.
 TEXT_FIELDS = frozenset(
-    {"id", "reference", "description", "left_id", "right_id", "reason"}
+    {
+        "id",
+        "reference",
+        "description",
+        "left_id",
+        "right_id",
+        "reason",
+        "currency",
+        "rule",
+    }
 )
 
 BREAK_FIELDS = (
@@ -40,8 +52,17 @@ MATCH_FIELDS = (
 
 
 def neutralize_formula(value: str) -> str:
-    if value.startswith(_FORMULA_PREFIXES):
+    """CSV mətn sahələrində formula injection riskini azaldır."""
+    if not value:
+        return value
+
+    # Əvvəldəki boşluq və idarəetmə simvollarını nəzərə alırıq.
+    # Beləliklə, məsələn, '\\n=1+1' və '  =1+1' də yoxlanılır.
+    stripped = value.lstrip()
+
+    if stripped.startswith(_FORMULA_PREFIXES):
         return "'" + value
+
     return value
 
 
@@ -49,7 +70,7 @@ def transaction_to_dict(tx: Transaction) -> dict[str, str]:
     return {
         "id": tx.id,
         "date": tx.date.isoformat(),
-        "amount": str(tx.amount),  # float yox, dəqiqliyi qorumaq üçün sətir
+        "amount": str(tx.amount),
         "currency": tx.currency,
         "direction": tx.direction.value,
         "reference": tx.reference,
@@ -89,14 +110,25 @@ def write_csv(
     rows: Iterable[Mapping[str, str]],
     delimiter: str = ",",
 ) -> None:
-    # utf-8-sig: Excel Azərbaycan hərflərini (ə, ı, ş) düzgün oxusun
+    if len(delimiter) != 1:
+        raise ValueError("delimiter bir simvoldan ibarət olmalıdır")
+
     with Path(path).open("w", newline="", encoding="utf-8-sig") as file:
-        writer = csv.DictWriter(file, fieldnames=fieldnames, delimiter=delimiter)
+        writer = csv.DictWriter(
+            file,
+            fieldnames=fieldnames,
+            delimiter=delimiter,
+        )
         writer.writeheader()
+
         for row in rows:
             writer.writerow(
                 {
-                    key: neutralize_formula(value) if key in TEXT_FIELDS else value
+                    key: (
+                        neutralize_formula(value)
+                        if key in TEXT_FIELDS and isinstance(value, str)
+                        else value
+                    )
                     for key, value in row.items()
                 }
             )

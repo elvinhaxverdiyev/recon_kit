@@ -88,3 +88,60 @@ def test_custom_delimiter(tmp_path):
     header = path.read_text(encoding="utf-8-sig").splitlines()[0]
 
     assert header.startswith("side;id;date")
+
+
+def test_csv_neutralizes_formula_in_currency(tmp_path):
+    path = tmp_path / "currency.csv"
+
+    from reconkit.report import write_csv
+
+    write_csv(
+        path,
+        ["currency"],
+        [{"currency": "=1+1"}],
+    )
+
+    rows = read_csv(path)
+
+    assert rows[0]["currency"] == "'=1+1"
+
+
+def test_csv_neutralizes_formula_in_rule(tmp_path):
+    path = tmp_path / "rule.csv"
+
+    from reconkit.report import write_csv
+
+    write_csv(
+        path,
+        ["rule"],
+        [{"rule": "=HYPERLINK(\"http://evil.example\")"}],
+    )
+
+    rows = read_csv(path)
+
+    assert rows[0]["rule"].startswith("'=")
+
+
+def test_csv_neutralizes_formula_after_whitespace(tmp_path):
+    from reconkit.report import write_csv
+
+    dangerous_values = [
+        "=1+1",
+        " =1+1",
+        "\t=1+1",
+        "\n=1+1",
+        "\r=1+1",
+    ]
+
+    path = tmp_path / "formula.csv"
+
+    write_csv(
+        path,
+        ["description"],
+        [{"description": value} for value in dangerous_values],
+    )
+
+    rows = read_csv(path)
+
+    for row in rows:
+        assert row["description"].startswith("'")

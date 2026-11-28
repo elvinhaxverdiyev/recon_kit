@@ -153,3 +153,95 @@ def test_end_to_end_with_reconciler(tmp_path):
         "unmatched_right": 0,
     }
     assert result.unmatched_left[0].id == "L2"
+
+
+def test_duplicate_headers_are_rejected(tmp_path):
+    path = write(
+        tmp_path,
+        "id,date,amount,currency, date \n"
+        "1,2026-11-03,-5.00,AZN,extra\n",
+    )
+
+    with pytest.raises(CsvFormatError, match="təkrarlanan"):
+        load_csv(path)
+
+
+def test_empty_header_is_rejected(tmp_path):
+    path = write(
+        tmp_path,
+        "id,date,amount,currency,\n"
+        "1,2026-11-03,-5.00,AZN,extra\n",
+    )
+
+    with pytest.raises(CsvFormatError, match="boş sütun"):
+        load_csv(path)
+
+
+def test_extra_columns_are_rejected(tmp_path):
+    path = write(
+        tmp_path,
+        "id,date,amount,currency\n"
+        "1,2026-11-03,-5.00,AZN,extra\n",
+    )
+
+    with pytest.raises(CsvFormatError, match="artıq sütun"):
+        load_csv(path)
+
+
+def test_missing_columns_in_row_are_rejected(tmp_path):
+    path = write(
+        tmp_path,
+        "id,date,amount,currency\n"
+        "1,2026-11-03,-5.00\n",
+    )
+
+    with pytest.raises(CsvFormatError, match="əskik sütun"):
+        load_csv(path)
+
+
+def test_file_size_limit_is_enforced(tmp_path):
+    path = write(
+        tmp_path,
+        "date,amount,currency\n2026-11-03,-5.00,AZN\n",
+    )
+
+    with pytest.raises(CsvFormatError, match="maksimum ölçü"):
+        load_csv(path, max_file_size=10)
+
+
+def test_row_limit_is_enforced(tmp_path):
+    path = write(
+        tmp_path,
+        "date,amount,currency\n"
+        "2026-11-03,-5.00,AZN\n"
+        "2026-11-04,-6.00,AZN\n",
+    )
+
+    with pytest.raises(CsvFormatError, match="maksimum sətir"):
+        load_csv(path, max_rows=1)
+
+
+def test_limits_can_be_disabled(tmp_path):
+    path = write(
+        tmp_path,
+        "date,amount,currency\n2026-11-03,-5.00,AZN\n",
+    )
+
+    result = load_csv(
+        path,
+        max_file_size=None,
+        max_rows=None,
+    )
+
+    assert len(result) == 1
+
+
+@pytest.mark.parametrize("bad", [0, -1, 1.5, True])
+def test_invalid_limits_are_rejected(tmp_path, bad):
+    path = write(
+        tmp_path,
+        "date,amount,currency\n2026-11-03,-5.00,AZN\n",
+    )
+
+    with pytest.raises(ValueError):
+        load_csv(path, max_rows=bad)
