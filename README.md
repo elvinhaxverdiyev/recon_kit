@@ -41,13 +41,14 @@ It reads two CSV files, applies configurable matching rules, identifies matched 
 ReconKit provides:
 
 - Automatic comparison of ledger and bank statement transactions.
-- Exact reference-based matching.
+- Exact reference-based matching, with case- and whitespace-insensitive comparison by default.
 - Amount and date-based matching.
 - Configurable amount tolerance.
 - Configurable date matching window.
 - Debit and credit direction handling.
 - Optional statement direction inversion.
 - Match confidence scores and explanations.
+- Deterministic results: the outcome does not depend on the row order of the input files.
 - JSON and CSV report generation.
 - CSV input validation and configurable input limits.
 
@@ -242,6 +243,8 @@ This means:
 | `--tolerance` | `0` | Maximum allowed amount difference |
 | `--days` | `2` | Maximum date difference in days |
 | `--invert-statement` | Disabled | Invert statement debit/credit directions |
+| `--no-normalize-reference` | Disabled | Compare references strictly (case and whitespace matter) |
+| `--ignore-separators` | Disabled | Ignore spaces, hyphens, underscores, dots and slashes in references |
 | `--delimiter` | `,` | CSV delimiter |
 | `--decimal-separator` | `.` | Decimal separator |
 | `--date-format` | `%Y-%m-%d` | Date format |
@@ -304,6 +307,26 @@ python -m reconkit run ledger.csv statement.csv --currency AZN --out report
 python -m reconkit run ledger.csv statement.csv --invert-statement --out report
 ```
 
+### Reference normalization
+
+By default, references are normalized before they are compared: leading and trailing whitespace is removed, letter case is ignored, and repeated spaces are collapsed. `inv-1` and `  INV-1 ` are therefore treated as the same reference.
+
+To compare references strictly:
+
+```bash
+python -m reconkit run ledger.csv statement.csv --no-normalize-reference --out report
+```
+
+To also ignore spaces, hyphens, underscores, dots and slashes (`INV-001`, `INV 001` and `inv_001` become equal):
+
+```bash
+python -m reconkit run ledger.csv statement.csv --ignore-separators --out report
+```
+
+`--ignore-separators` is disabled by default because it can make different references look identical (for example `A-1B` and `A1-B`).
+
+The two options cannot be combined. ReconKit exits with code `2` if both are given.
+
 ## 8. Matching Rules
 
 ReconKit applies matching rules in the following order:
@@ -312,12 +335,22 @@ ReconKit applies matching rules in the following order:
 
 Matches transactions when all of the following are equal:
 
-- Reference
+- Reference (after normalization, see below)
 - Amount
 - Currency
 - Direction
 
 A reference must be present and uniquely identify an eligible candidate.
+
+By default, references are normalized before comparison (whitespace trimmed, letter case ignored, repeated spaces collapsed). A match that is equal only after normalization gets a confidence of `0.95` instead of `1.0`, and the match reason shows both original references. References that are blank after normalization never match.
+
+In Python:
+
+```python
+ExactReference()                        # default: normalized comparison
+ExactReference(normalize=False)         # strict comparison
+ExactReference(ignore_separators=True)  # INV-001 == INV 001 == inv_001
+```
 
 ### 2. AmountAndDate
 
@@ -344,6 +377,12 @@ It matches transactions when:
 The closest candidate is selected using amount difference first and date difference second. If multiple candidates have the same best values, no match is selected.
 
 Once a transaction is matched, it is removed from the remaining candidate set and cannot be matched again.
+
+### Deterministic matching
+
+Within each rule, ReconKit evaluates all eligible pairs and selects the best-scoring pairs first. The result therefore does not depend on the row order of the ledger or the statement file.
+
+If a pair is ambiguous (several different candidates are equally good), none of them is matched and they remain in the breaks report. Rows that are identical in every field except their `id` are treated as interchangeable: they are paired in `id` order, and any surplus rows are reported as breaks.
 
 ## 9. Understanding Match Results
 
@@ -528,13 +567,14 @@ Bu məlumatların əl ilə müqayisəsi vaxt aparır.
 ReconKit aşağıdakı imkanları təqdim edir:
 
 - Ledger və bank çıxarışı əməliyyatlarının avtomatik müqayisəsi.
-- Reference əsasında dəqiq uyğunlaşdırma.
+- Reference əsasında dəqiq uyğunlaşdırma (standart olaraq böyük/kiçik hərf və boşluq fərqi nəzərə alınmır).
 - Məbləğ və tarix əsasında uyğunlaşdırma.
 - Məbləğ tolerantlığının təyin edilməsi.
 - Tarix fərqi pəncərəsinin təyin edilməsi.
 - Debit və credit istiqamətlərinin idarə edilməsi.
 - Bank çıxarışının istiqamətini çevirmək imkanı.
 - Uyğunlaşdırma etibarlılıq göstəricisi və izahları.
+- Determinist nəticə: nəticə giriş fayllarındakı sətirlərin sırasından asılı deyil.
 - JSON və CSV hesabatlarının yaradılması.
 - CSV məlumatlarının yoxlanılması və giriş limitlərinin təyin edilməsi.
 
@@ -700,6 +740,8 @@ Bu nəticə aşağıdakı mənanı verir:
 | `--tolerance` | `0` | İcazə verilən maksimum məbləğ fərqi |
 | `--days` | `2` | Maksimum tarix fərqi, günlə |
 | `--invert-statement` | Söndürülüb | Çıxarışın debit/credit istiqamətlərini çevirir |
+| `--no-normalize-reference` | Söndürülüb | Reference-ləri sərt müqayisə edir (böyük/kiçik hərf və boşluq nəzərə alınır) |
+| `--ignore-separators` | Söndürülüb | Reference-də boşluq, tire, alt xətt, nöqtə və slash-ı nəzərə almır |
 | `--delimiter` | `,` | CSV ayırıcısı |
 | `--decimal-separator` | `.` | Onluq ayırıcı |
 | `--date-format` | `%Y-%m-%d` | Tarix formatı |
@@ -764,6 +806,26 @@ python -m reconkit run ledger.csv statement.csv --currency AZN --out report
 python -m reconkit run ledger.csv statement.csv --invert-statement --out report
 ```
 
+### Reference normallaşdırması
+
+Standart olaraq reference-lər müqayisədən əvvəl normallaşdırılır: kənar boşluqlar silinir, böyük/kiçik hərf fərqi nəzərə alınmır və ardıcıl boşluqlar birləşdirilir. Buna görə `inv-1` və `  INV-1 ` eyni reference sayılır.
+
+Reference-ləri sərt müqayisə etmək üçün:
+
+```bash
+python -m reconkit run ledger.csv statement.csv --no-normalize-reference --out report
+```
+
+Boşluq, tire, alt xətt, nöqtə və slash-ı da nəzərə almamaq üçün (`INV-001`, `INV 001` və `inv_001` eyni olur):
+
+```bash
+python -m reconkit run ledger.csv statement.csv --ignore-separators --out report
+```
+
+`--ignore-separators` standart olaraq söndürülüb, çünki fərqli reference-ləri eyni göstərə bilər (məsələn, `A-1B` və `A1-B`).
+
+Bu iki parametr birlikdə istifadə oluna bilməz. İkisi də verilərsə, ReconKit `2` çıxış kodu ilə dayanır.
+
 ## 8. Uyğunlaşdırma qaydaları
 
 ReconKit uyğunlaşdırma qaydalarını aşağıdakı ardıcıllıqla tətbiq edir.
@@ -772,12 +834,22 @@ ReconKit uyğunlaşdırma qaydalarını aşağıdakı ardıcıllıqla tətbiq ed
 
 Aşağıdakı bütün göstəricilər eyni olduqda əməliyyatları uyğunlaşdırır:
 
-- Reference
+- Reference (normallaşdırmadan sonra, aşağıya bax)
 - Məbləğ
 - Valyuta
 - İstiqamət
 
 Reference mövcud olmalı və uyğun namizədlər arasında unikal olmalıdır.
+
+Standart olaraq reference-lər müqayisədən əvvəl normallaşdırılır (kənar boşluqlar silinir, böyük/kiçik hərf fərqi nəzərə alınmır, ardıcıl boşluqlar birləşdirilir). Yalnız normallaşdırmadan sonra eyni olan uyğunlaşmanın etibarlılığı `1.0` əvəzinə `0.95` olur və uyğunlaşma səbəbində hər iki orijinal reference göstərilir. Normallaşdırmadan sonra boş qalan reference heç vaxt uyğunlaşmır.
+
+Python-da:
+
+```python
+ExactReference()                        # standart: normallaşdırılmış müqayisə
+ExactReference(normalize=False)         # sərt müqayisə
+ExactReference(ignore_separators=True)  # INV-001 == INV 001 == inv_001
+```
 
 ### 2. AmountAndDate
 
@@ -804,6 +876,12 @@ Aşağıdakı şərtlər ödənildikdə uyğunlaşdırma aparır:
 Əvvəlcə məbləğ fərqi, sonra tarix fərqi nəzərə alınaraq ən uyğun namizəd seçilir. Ən yaxşı göstəriciləri eyni olan bir neçə namizəd varsa, seçim edilmir.
 
 Uyğunlaşdırılmış əməliyyat namizədlər siyahısından çıxarılır və yenidən uyğunlaşdırıla bilməz.
+
+### Determinist uyğunlaşdırma
+
+Hər qayda daxilində ReconKit bütün uyğun cütləri qiymətləndirir və ən yaxşı göstəricili cütləri əvvəlcə seçir. Buna görə nəticə ledger və ya çıxarış faylındakı sətirlərin sırasından asılı deyil.
+
+Cüt qeyri-müəyyəndirsə (bir neçə fərqli namizəd eyni dərəcədə yaxşıdırsa), heç biri uyğunlaşdırılmır və hamısı break hesabatında qalır. `id` xaric bütün sahələri eyni olan sətirlər bir-birinin əvəzi sayılır: onlar `id` sırası ilə cütləşdirilir, artıq qalan sətirlər isə break kimi göstərilir.
 
 ## 9. Uyğunlaşdırma nəticələrini anlamaq
 
