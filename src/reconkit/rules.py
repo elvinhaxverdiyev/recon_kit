@@ -1,4 +1,3 @@
-
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -25,42 +24,74 @@ class Match:
 
 
 class Rule(ABC):
-    """Bütün matching qaydalarının əsas interfeysi."""
+    """Bütün matching qaydalarının əsas interfeysi.
+
+    Yeni üslub: qayda yalnız ``score`` və ``make_match`` metodlarını
+    yazır. ``Reconciler`` onlardan istifadə edərək qlobal ən yaxşı
+    cütləşməni tapır və nəticə girişin sırasından asılı olmur.
+
+    Köhnə üslub: yalnız ``find_match`` yazan xüsusi qaydalar da işləyir
+    (``Reconciler`` onlar üçün əvvəlki ardıcıl davranışı saxlayır).
+    """
 
     name: str
 
-    @abstractmethod
+    def score(self, left: Transaction, right: Transaction) -> tuple | None:
+        """Cütün uyğunluq açarı. Kiçik açar daha yaxşı uyğunluqdur.
+
+        Cüt uyğun deyilsə None qaytarır.
+        """
+        raise NotImplementedError
+
+    def make_match(
+        self, left: Transaction, right: Transaction, key: tuple
+    ) -> Match:
+        raise NotImplementedError
+
     def find_match(
         self, left: Transaction, candidates: Sequence[Transaction]
     ) -> Match | None:
         """left üçün candidates arasından uyğun olanı tapır, yoxdursa None."""
+        eligible: list[tuple[tuple, Transaction]] = []
+
+        for right in candidates:
+            key = self.score(left, right)
+            if key is not None:
+                eligible.append((key, right))
+
+        if not eligible:
+            return None
+
+        eligible.sort(key=lambda item: item[0])
+        best_key, best = eligible[0]
+
+        # Eyni dərəcədə yaxın namizədlər varsa, seçim etmirik.
+        if len(eligible) > 1 and eligible[1][0] == best_key:
+            return None
+
+        return self.make_match(left, best, best_key)
 
 
 class ExactReference(Rule):
     name = "exact_reference"
 
-    def find_match(
-        self, left: Transaction, candidates: Sequence[Transaction]
-    ) -> Match | None:
+    def score(self, left: Transaction, right: Transaction) -> tuple | None:
         if not left.reference:
             return None
 
-        eligible = [
-            right
-            for right in candidates
-            if (
-                right.reference == left.reference
-                and right.amount == left.amount
-                and right.currency == left.currency
-                and right.direction == left.direction
-            )
-        ]
+        if (
+            right.reference == left.reference
+            and right.amount == left.amount
+            and right.currency == left.currency
+            and right.direction == left.direction
+        ):
+            return (0,)
 
-        if not eligible or len(eligible) > 1:
-            return None
+        return None
 
-        right = eligible[0]
-
+    def make_match(
+        self, left: Transaction, right: Transaction, key: tuple
+    ) -> Match:
         return Match(
             left=left,
             right=right,
@@ -82,45 +113,36 @@ class AmountAndDate(Rule):
 
         self.day_window = day_window
 
-    def find_match(
-        self, left: Transaction, candidates: Sequence[Transaction]
-    ) -> Match | None:
-        eligible: list[tuple[int, Transaction]] = []
-
-        for right in candidates:
-            if (
-                right.amount != left.amount
-                or right.currency != left.currency
-                or right.direction != left.direction
-            ):
-                continue
-
-            gap = abs((right.date - left.date).days)
-
-            if gap <= self.day_window:
-                eligible.append((gap, right))
-
-        if not eligible:
+    def score(self, left: Transaction, right: Transaction) -> tuple | None:
+        if (
+            right.amount != left.amount
+            or right.currency != left.currency
+            or right.direction != left.direction
+        ):
             return None
 
-        eligible.sort(key=lambda pair: pair[0])
-        best_gap, best = eligible[0]
+        gap = abs((right.date - left.date).days)
 
-        # Eyni dərəcədə yaxın namizədlər varsa, seçim etmirik.
-        if len(eligible) > 1 and eligible[1][0] == best_gap:
-            return None
+        if gap <= self.day_window:
+            return (gap,)
 
-        date_ratio = _normalized_ratio(best_gap, self.day_window)
+        return None
+
+    def make_match(
+        self, left: Transaction, right: Transaction, key: tuple
+    ) -> Match:
+        (gap,) = key
+        date_ratio = _normalized_ratio(gap, self.day_window)
         confidence = max(0.5, 0.9 - 0.4 * date_ratio)
 
         return Match(
             left=left,
-            right=best,
+            right=right,
             rule=self.name,
             confidence=round(confidence, 4),
             reason=(
                 f"məbləğ, valyuta və istiqamət eynidir, "
-                f"tarix fərqi {best_gap} gün"
+                f"tarix fərqi {gap} gün"
             ),
         )
 
@@ -146,38 +168,27 @@ class AmountTolerance(Rule):
         self.max_diff = diff
         self.day_window = day_window
 
-    def find_match(
-        self, left: Transaction, candidates: Sequence[Transaction]
-    ) -> Match | None:
-        eligible: list[tuple[Decimal, int, Transaction]] = []
-
-        for right in candidates:
-            if (
-                right.currency != left.currency
-                or right.direction != left.direction
-            ):
-                continue
-
-            diff = abs(right.amount - left.amount)
-            gap = abs((right.date - left.date).days)
-
-            if diff <= self.max_diff and gap <= self.day_window:
-                eligible.append((diff, gap, right))
-
-        if not eligible:
+    def score(self, left: Transaction, right: Transaction) -> tuple | None:
+        if (
+            right.currency != left.currency
+            or right.direction != left.direction
+        ):
             return None
 
-        eligible.sort(key=lambda item: (item[0], item[1]))
-        best_diff, best_gap, best = eligible[0]
+        diff = abs(right.amount - left.amount)
+        gap = abs((right.date - left.date).days)
 
-        # Eyni dərəcədə uyğun namizədlər varsa, seçim etmirik.
-        if len(eligible) > 1 and (
-            eligible[1][0], eligible[1][1]
-        ) == (best_diff, best_gap):
-            return None
+        if diff <= self.max_diff and gap <= self.day_window:
+            return (diff, gap)
 
-        amount_ratio = _normalized_ratio(best_diff, self.max_diff)
-        date_ratio = _normalized_ratio(best_gap, self.day_window)
+        return None
+
+    def make_match(
+        self, left: Transaction, right: Transaction, key: tuple
+    ) -> Match:
+        diff, gap = key
+        amount_ratio = _normalized_ratio(diff, self.max_diff)
+        date_ratio = _normalized_ratio(gap, self.day_window)
 
         confidence = max(
             0.3,
@@ -186,11 +197,11 @@ class AmountTolerance(Rule):
 
         return Match(
             left=left,
-            right=best,
+            right=right,
             rule=self.name,
             confidence=round(confidence, 4),
             reason=(
-                f"məbləğ fərqi {best_diff} {left.currency} "
-                f"(limit {self.max_diff}), tarix fərqi {best_gap} gün"
+                f"məbləğ fərqi {diff} {left.currency} "
+                f"(limit {self.max_diff}), tarix fərqi {gap} gün"
             ),
         )
