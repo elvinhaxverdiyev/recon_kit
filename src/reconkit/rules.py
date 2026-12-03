@@ -72,15 +72,51 @@ class Rule(ABC):
         return self.make_match(left, best, best_key)
 
 
+def normalize_reference(
+    value: str, *, ignore_separators: bool = False
+) -> str:
+    """Referansı müqayisə üçün normallaşdırır.
+
+    Kənar boşluqları silir, böyük/kiçik hərf fərqini aradan qaldırır
+    və ardıcıl boşluqları birləşdirir. ``ignore_separators=True``
+    olarsa, boşluq, tire, alt xətt, nöqtə və slash da atılır
+    (``INV-001`` == ``INV 001`` == ``inv_001``).
+    """
+    text = " ".join(value.casefold().split())
+
+    if ignore_separators:
+        text = "".join(ch for ch in text if ch.isalnum())
+
+    return text
+
+
 class ExactReference(Rule):
     name = "exact_reference"
 
+    def __init__(
+        self,
+        normalize: bool = True,
+        ignore_separators: bool = False,
+    ) -> None:
+        self.normalize = normalize
+        self.ignore_separators = ignore_separators
+
+    def _key(self, reference: str) -> str:
+        if not self.normalize:
+            return reference
+
+        return normalize_reference(
+            reference, ignore_separators=self.ignore_separators
+        )
+
     def score(self, left: Transaction, right: Transaction) -> tuple | None:
-        if not left.reference:
+        left_key = self._key(left.reference)
+
+        if not left_key:
             return None
 
         if (
-            right.reference == left.reference
+            self._key(right.reference) == left_key
             and right.amount == left.amount
             and right.currency == left.currency
             and right.direction == left.direction
@@ -92,14 +128,27 @@ class ExactReference(Rule):
     def make_match(
         self, left: Transaction, right: Transaction, key: tuple
     ) -> Match:
+        if left.reference == right.reference:
+            return Match(
+                left=left,
+                right=right,
+                rule=self.name,
+                confidence=1.0,
+                reason=(
+                    f"reference '{left.reference}', məbləğ, valyuta "
+                    f"və istiqamət eynidir"
+                ),
+            )
+
         return Match(
             left=left,
             right=right,
             rule=self.name,
-            confidence=1.0,
+            confidence=0.95,
             reason=(
-                f"reference '{left.reference}', məbləğ, valyuta "
-                f"və istiqamət eynidir"
+                f"reference normallaşdırmadan sonra eynidir "
+                f"('{left.reference}' ~ '{right.reference}'), "
+                f"məbləğ, valyuta və istiqamət eynidir"
             ),
         )
 
