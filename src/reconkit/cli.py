@@ -1,4 +1,3 @@
-
 import argparse
 import sys
 from collections.abc import Sequence
@@ -92,6 +91,25 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     run.add_argument(
+        "--no-normalize-reference",
+        dest="normalize_reference",
+        action="store_false",
+        help=(
+            "reference-ləri sərt müqayisə et "
+            "(default: böyük/kiçik hərf və boşluq fərqi nəzərə alınmır)"
+        ),
+    )
+
+    run.add_argument(
+        "--ignore-separators",
+        action="store_true",
+        help=(
+            "reference-də tire, boşluq, alt xətt, nöqtə və slash-ı "
+            "nəzərə alma (INV-001 = INV 001 = inv_001)"
+        ),
+    )
+
+    run.add_argument(
         "--delimiter",
         default=",",
         help="CSV ayırıcısı (default: ,)",
@@ -126,7 +144,14 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    if args.ignore_separators and not args.normalize_reference:
+        parser.error(
+            "--ignore-separators və --no-normalize-reference "
+            "birlikdə işlədilə bilməz"
+        )
 
     options = {
         "delimiter": args.delimiter,
@@ -156,7 +181,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         statement = invert_directions(statement)
 
     rules = [
-        ExactReference(),
+        ExactReference(
+            normalize=args.normalize_reference,
+            ignore_separators=args.ignore_separators,
+        ),
         AmountAndDate(day_window=args.days),
     ]
 
