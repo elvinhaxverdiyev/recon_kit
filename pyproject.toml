@@ -1,6 +1,6 @@
 [project]
 name = "ledger-recon-kit"
-version = "0.1.1"
+version = "0.1.3"
 description = "Explainable reconciliation of ledger and bank statement transactions"
 readme = "README.md"
 license-files = ["LICENSE"]
@@ -33,6 +33,9 @@ Homepage = "https://github.com/elvinhaxverdiyev/recon_kit"
 Repository = "https://github.com/elvinhaxverdiyev/recon_kit"
 Issues = "https://github.com/elvinhaxverdiyev/recon_kit/issues"
 
+[project.optional-dependencies]
+excel = ["openpyxl>=3.1"]
+
 [project.scripts]
 reconkit = "reconkit.cli:main"
 
@@ -43,6 +46,7 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "hypothesis>=6.170.23",
+    "openpyxl>=3.1",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
 ]

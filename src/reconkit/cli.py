@@ -4,7 +4,9 @@ from collections.abc import Sequence
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
+from .excel import load_excel
 from .loaders import CsvFormatError, load_csv
+from .models import Transaction
 from .reconciler import Reconciler
 from .rules import AmountAndDate, AmountTolerance, ExactReference
 from .transforms import invert_directions
@@ -42,6 +44,30 @@ def _non_negative_days(text: str) -> int:
     return value
 
 
+def _load(
+    path: Path, id_prefix: str, args: argparse.Namespace
+) -> list[Transaction]:
+    """Fayl uzantısına görə CSV və ya Excel yükləyicisini seçir."""
+    if path.suffix.lower() in {".xlsx", ".xlsm", ".xls"}:
+        return load_excel(
+            path,
+            sheet=args.sheet,
+            id_prefix=id_prefix,
+            date_format=args.date_format,
+            decimal_separator=args.decimal_separator,
+            default_currency=args.currency,
+        )
+
+    return load_csv(
+        path,
+        id_prefix=id_prefix,
+        delimiter=args.delimiter,
+        decimal_separator=args.decimal_separator,
+        date_format=args.date_format,
+        default_currency=args.currency,
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="reconkit",
@@ -55,19 +81,19 @@ def build_parser() -> argparse.ArgumentParser:
 
     run = sub.add_parser(
         "run",
-        help="iki CSV faylını uyğunlaşdır",
+        help="iki faylı (CSV və ya Excel) uyğunlaşdır",
     )
 
     run.add_argument(
         "ledger",
         type=Path,
-        help="ledger CSV faylı",
+        help="ledger faylı (.csv, .xlsx)",
     )
 
     run.add_argument(
         "statement",
         type=Path,
-        help="bank çıxarışı CSV faylı",
+        help="bank çıxarışı faylı (.csv, .xlsx)",
     )
 
     run.add_argument(
@@ -112,7 +138,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument(
         "--delimiter",
         default=",",
-        help="CSV ayırıcısı (default: ,)",
+        help="CSV ayırıcısı (default: ,); Excel faylları üçün keçərli deyil",
     )
 
     run.add_argument(
@@ -130,7 +156,13 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument(
         "--currency",
         default=None,
-        help="CSV-də valyuta sütunu yoxdursa, istifadə olunacaq valyuta",
+        help="faylda valyuta sütunu yoxdursa, istifadə olunacaq valyuta",
+    )
+
+    run.add_argument(
+        "--sheet",
+        default=None,
+        help="Excel faylı üçün vərəq adı (default: ilk vərəq)",
     )
 
     run.add_argument(
@@ -153,27 +185,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             "birlikdə işlədilə bilməz"
         )
 
-    options = {
-        "delimiter": args.delimiter,
-        "decimal_separator": args.decimal_separator,
-        "date_format": args.date_format,
-        "default_currency": args.currency,
-    }
-
     try:
-        ledger = load_csv(
-            args.ledger,
-            id_prefix="L-",
-            **options,
-        )
+        ledger = _load(args.ledger, "L-", args)
+        statement = _load(args.statement, "S-", args)
 
-        statement = load_csv(
-            args.statement,
-            id_prefix="S-",
-            **options,
-        )
-
-    except (CsvFormatError, OSError) as exc:
+    except (CsvFormatError, OSError, ImportError) as exc:
         print(f"Xəta: {exc}", file=sys.stderr)
         return 2
 
